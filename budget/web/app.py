@@ -14,6 +14,7 @@ from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .. import db
 from ..config import Settings, load_settings
@@ -28,6 +29,30 @@ from ..services import allocation, classification, periods, suggestions
 from ..timeutil import zone
 
 HERE = Path(__file__).resolve().parent
+DIST = HERE / "static" / "dist"   # `npm run build` output, absent until it runs
+
+
+class _SpaFiles(StaticFiles):
+    """Static files that answer an unknown path with index.html.
+
+    react-router owns every route under /app, so refreshing on /app/history has
+    to return the app shell and let the browser resolve it. FastAPI has never
+    heard of that path and would otherwise 404 a page that works fine.
+
+    ponytail: a genuinely missing asset also returns index.html with a 200
+    instead of 404ing. Standard for SPA hosting and only ever bites during
+    development, when the browser console says the same thing either way.
+    """
+
+    async def get_response(self, path: str, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            # StaticFiles *raises* on a miss rather than returning a 404, so
+            # checking the response status would never fire.
+            if exc.status_code != 404:
+                raise
+            return await super().get_response("index.html", scope)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -327,6 +352,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             (HERE / "static" / "sw.js").read_text(encoding="utf-8"),
             media_type="application/javascript",
         )
+
+    # -------------------------------------------------- React frontend ---
+    # The React app is being built alongside the Jinja one, not in place of it.
+    # It lives under /app and talks to /api; every route above is untouched and
+    # keeps working with JavaScript disabled.
+
+    @app.get("/api/health")
+    def api_health(conn: sqlite3.Connection = Depends(get_conn)):
+        """Smallest endpoint that proves the React app reached FastAPI."""
+        return {"status": "ok", "pending": transactions_repo.count_pending(conn)}
+
+    if DIST.is_dir():
+        # Conditional: the suite and a fresh checkout have no build, and the
+        # Jinja app must still boot without Node ever having run.
+        app.mount("/app", _SpaFiles(directory=DIST, html=True), name="react")
 
     return app
 

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Same mobile contract as the Jinja app: viewport-fit=cover so
+         env(safe-area-inset-*) has something to report on a notched phone. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Budget</title>
+
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Budget" />
+    <link rel="icon" href="/static/icon.svg" />
+    <link rel="apple-touch-icon" href="/static/icon.svg" />
+
+    <!-- shadcn themes off a `.dark` class, the old app off a media query.
+         Setting the class here rather than in React avoids a flash of the
+         light theme before hydration, and leaves room for a manual toggle. -->
+    <script>
+      if (matchMedia('(prefers-color-scheme: dark)').matches) {
+        document.documentElement.classList.add('dark')
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
