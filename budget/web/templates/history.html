@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% set active = 'history' %}
+{% block title %}History - Budget{% endblock %}
+{% block heading %}Classified{% endblock %}
+
+{% block content %}
+  {% if rows %}
+    <ul class="list">
+      {% for txn, entry, share in rows %}
+        <li class="row static">
+          <div class="row-main">
+            <span class="row-title">{{ entry.expense_name }}</span>
+            <span class="row-sub">
+              {{ txn.display_name }} &middot; {{ txn.occurred_at | when }}
+              {%- if entry.category_name %} &middot; {{ entry.category_name }}{% endif %}
+            </span>
+            {% if entry.description %}<span class="row-sub">{{ entry.description }}</span>{% endif %}
+            {% if share is not none and share != txn.amount_minor %}
+              {# Split: the budget figure is your share, not what you paid out. #}
+              <span class="chip">Your share {{ share | money }}
+                of {{ txn.amount_minor | money }}</span>
+            {% endif %}
+          </div>
+          <div class="row-actions">
+            <span class="row-amount">{{ (share if share is not none else txn.amount_minor) | money }}</span>
+            <form method="post" action="/history/{{ txn.id }}/undo">
+              <button type="submit" class="btn small ghost">Undo</button>
+            </form>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">Nothing classified yet.</p>
+  {% endif %}
+{% endblock %}

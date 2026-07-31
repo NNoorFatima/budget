@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% set active = 'queue' %}
+{% block title %}All done - Budget{% endblock %}
+{% block heading %}{{ view.label }} done{% endblock %}
+
+{% block content %}
+  <section class="empty-state">
+    <p class="big">Nothing left in {{ view.label }}.</p>
+    <p>{{ summary.classified }} classified overall,
+       {{ summary.classified_total_minor | money }} tracked.</p>
+    {% if view.backlog_count %}
+      <p>{{ view.backlog_count }} still unclassified from earlier months.</p>
+    {% endif %}
+    <a class="btn primary block" href="/queue?month={{ view.month }}">Back to queue</a>
+    <a class="btn ghost block" href="/history">See history</a>
+  </section>
+{% endblock %}

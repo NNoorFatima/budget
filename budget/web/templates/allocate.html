@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% set active = 'queue' %}
+{% block title %}Split - Budget{% endblock %}
+{% block heading %}{{ mode_label }}{% endblock %}
+
+{% block content %}
+  <section class="txn-card">
+    <div class="txn-amount" data-total="{{ txn.amount_minor }}">{{ txn.amount_minor | money }}</div>
+    <div class="txn-merchant">
+      {%- if entry %}{{ entry.expense_name }} &middot; {% endif %}{{ txn.display_name }}
+    </div>
+    <div class="txn-meta">{{ txn.occurred_at | when }}</div>
+  </section>
+
+  {% if error %}<p class="warn">{{ error }}</p>{% endif %}
+
+  <form method="post" action="/allocate/{{ txn.id }}" class="form" id="split-form">
+    <input type="hidden" name="mode" value="{{ mode }}">
+    <input type="hidden" name="month" value="{{ month }}">
+
+    {% if known_people %}
+      <datalist id="known-people">
+        {% for nickname in known_people %}<option value="{{ nickname }}">{% endfor %}
+      </datalist>
+    {% endif %}
+
+    {# ------------------------------------------------------ equal split #}
+    {% if mode == 'equal_split' %}
+      <label for="people_count">How many people shared this, including you?</label>
+      <input type="number" id="people_count" name="people_count" min="1" max="50"
+             inputmode="numeric" required
+             value="{{ state.people_count or (current | length) or 2 }}">
+
+      <label for="other_names">Names of the others (optional)</label>
+      <input type="text" id="other_names" name="other_names" autocomplete="off"
+             placeholder="Ali, Noor" list="known-people"
+             value="{{ state.other_names or (current | rejectattr('is_self') | map(attribute='nickname') | reject('equalto', 'others') | join(', ')) }}">
+      <p class="hint">Naming them tracks who owes you. Leave blank and the rest
+        is recorded as one "others" share.</p>
+
+    {# ---------------------------------------------------- unequal split #}
+    {% elif mode == 'unequal_split' %}
+      <label>Who owes what?</label>
+      <div id="person-rows">
+        {% if state.person_rows %}
+          {# A rejected submission: give back exactly what was typed. #}
+          {% for nickname, amount in state.person_rows %}
+            <div class="split-row">
+              <input type="text" name="person_nickname" placeholder="Name" autocomplete="off"
+                     list="known-people" value="{{ nickname }}">
+              <input type="text" name="person_amount" placeholder="0" inputmode="decimal"
+                     class="amount-input" value="{{ amount }}">
+              <button type="button" class="btn small ghost remove-row" aria-label="Remove">&times;</button>
+            </div>
+          {% endfor %}
+        {% elif current %}
+          {# Re-editing an existing split. #}
+          {% for share in current %}
+            <div class="split-row">
+              <input type="text" name="person_nickname" autocomplete="off"
+                     list="known-people" value="{{ share.nickname }}">
+              <input type="text" name="person_amount" inputmode="decimal"
+                     class="amount-input" value="{{ '%.2f' % (share.amount_minor / 100) }}">
+              <button type="button" class="btn small ghost remove-row" aria-label="Remove">&times;</button>
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="split-row">
+            <input type="text" name="person_nickname" value="me" autocomplete="off">
+            <input type="text" name="person_amount" placeholder="0" inputmode="decimal"
+                   class="amount-input">
+            <button type="button" class="btn small ghost remove-row" aria-label="Remove">&times;</button>
+          </div>
+          <div class="split-row">
+            <input type="text" name="person_nickname" placeholder="Name" autocomplete="off"
+                   list="known-people">
+            <input type="text" name="person_amount" placeholder="0" inputmode="decimal"
+                   class="amount-input">
+            <button type="button" class="btn small ghost remove-row" aria-label="Remove">&times;</button>
+          </div>
+        {% endif %}
+      </div>
+      <button type="button" class="btn ghost block" id="add-person">+ Add person</button>
+
+    {# --------------------------------------------------------- itemised #}
+    {% elif mode == 'itemized' %}
+      <label for="participants">Who was there?</label>
+      <input type="text" id="participants" name="participants" autocomplete="off"
+             placeholder="me, Ali, Noor" list="known-people"
+             value="{{ state.participants or 'me' }}">
+      <p class="hint">Used to offer quick buttons on each item below.</p>
+
+      <label>Items</label>
+      <div id="item-rows">
+        {% for name, amount, who in (state.item_rows or []) %}
+          <div class="item-row">
+            <input type="text" name="item_name" placeholder="Item" autocomplete="off" value="{{ name }}">
+            <input type="text" name="item_amount" placeholder="0" inputmode="decimal"
+                   class="amount-input" value="{{ amount }}">
+            <input type="text" name="item_people" placeholder="Shared by" autocomplete="off"
+                   class="who-input" value="{{ who }}">
+            <button type="button" class="btn small ghost remove-row" aria-label="Remove">&times;</button>
+          </div>
+        {% else %}
+          {% for item in items %}
+            <div class="item-row">
+              <input type="text" name="item_name" autocomplete="off" value="{{ item.name }}">
+              <input type="text" name="item_amount" inputmode="decimal" class="amount-input"
+                     value="{{ '%.2f' % (item.amount_minor / 100) }}">
+              <input type="text" name="item_people" autocomplete="off" class="who-input"
+                     value="{{ item.participants | join(', ') }}">
+              <button type="button" class="btn small ghost remove-row" aria-label="Remove">&times;</button>
+            </div>
+          {% else %}
+            <div class="item-row">
+              <input type="text" name="item_name" placeholder="Item" autocomplete="off">
+              <input type="text" name="item_amount" placeholder="0" inputmode="decimal"
+                     class="amount-input">
+              <input type="text" name="item_people" placeholder="Shared by" autocomplete="off"
+                     class="who-input" value="me">
+              <button type="button" class="btn small ghost remove-row" aria-label="Remove">&times;</button>
+            </div>
+          {% endfor %}
+        {% endfor %}
+      </div>
+      <button type="button" class="btn ghost block" id="add-item">+ Add item</button>
+      <p class="hint">Each item is divided equally between whoever shared it.</p>
+    {% endif %}
+
+    {# Live reconciliation. Server-side validation is authoritative; this just
+       saves a round trip by showing the shortfall as you type. #}
+    {% if mode in ('unequal_split', 'itemized') %}
+      <div class="tally" id="tally" hidden>
+        <span class="tally-label">Allocated</span>
+        <span class="tally-value"><span id="tally-sum">-</span> of {{ txn.amount_minor | money }}</span>
+        <span class="tally-diff" id="tally-diff"></span>
+      </div>
+    {% endif %}
+
+    <button type="submit" class="btn primary block">Save split</button>
+  </form>
+
+  <a class="btn ghost block" href="/classify/{{ txn.id }}?month={{ month }}">Back</a>
+{% endblock %}

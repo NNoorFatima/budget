@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% set active = 'queue' %}
+{% block title %}Classify - Budget{% endblock %}
+{% block heading %}{{ month_label }}{% endblock %}
+
+{% block content %}
+  <section class="txn-card">
+    <div class="txn-amount">{{ txn.amount_minor | money }}</div>
+    <div class="txn-merchant">{{ txn.display_name }}</div>
+    <div class="txn-meta">
+      {{ txn.occurred_at | when }}
+      {%- if txn.payment_method %} &middot; {{ txn.payment_method }}{% endif %}
+      {%- if txn.account_tail %} &middot; &bull;&bull;&bull;&bull;{{ txn.account_tail }}{% endif %}
+    </div>
+    {% if txn.merchant_category %}
+      <div class="txn-meta">{{ txn.merchant_category }}</div>
+    {% endif %}
+    {% if txn.fee_minor %}
+      <div class="txn-meta">Includes {{ txn.fee_minor | money }} fee</div>
+    {% endif %}
+    {% if txn.possible_duplicate_of %}
+      <div class="warn">Looks like a possible duplicate of #{{ txn.possible_duplicate_of }}</div>
+    {% endif %}
+  </section>
+
+  {% if error %}<p class="warn">{{ error }}</p>{% endif %}
+
+  <form method="post" action="/classify/{{ txn.id }}" class="form">
+    <input type="hidden" name="month" value="{{ month }}">
+    <label for="expense_name">What was it for?</label>
+    <input type="text" id="expense_name" name="expense_name" required
+           autocomplete="off" enterkeyhint="done"
+           placeholder="e.g. Lunch, Fuel, Rent"
+           value="{{ existing.expense_name if existing else (suggestion.expense_name or '') }}">
+    {% if suggestion.source == 'merchant_history' and suggestion.expense_name %}
+      <p class="hint">Suggested from {{ suggestion.confidence }} earlier
+        {{ 'entry' if suggestion.confidence == 1 else 'entries' }} for this merchant.</p>
+    {% elif suggestion.source in ('known_merchant', 'merchant_category') %}
+      <p class="hint">Suggested from the merchant type.</p>
+    {% endif %}
+
+    <label>Category</label>
+    {% set chosen = existing.category_id if existing else suggestion.category_id %}
+    <div class="chips" role="radiogroup" aria-label="Category">
+      {% for category in categories %}
+        <label class="chip-option">
+          <input type="radio" name="category_id" value="{{ category.id }}"
+                 {{ 'checked' if chosen == category.id }}>
+          <span>{{ category.name }}</span>
+        </label>
+      {% endfor %}
+    </div>
+
+    <details class="advanced">
+      <summary>Add a note or a new category</summary>
+      <label for="description">Note (optional)</label>
+      <input type="text" id="description" name="description" autocomplete="off"
+             value="{{ existing.description or '' if existing else '' }}">
+      <label for="new_category_name">New category</label>
+      <input type="text" id="new_category_name" name="new_category_name"
+             autocomplete="off" placeholder="Creates and selects it">
+    </details>
+
+    <label>Who paid for this?</label>
+    {% set current_mode = existing.allocation_mode if existing else 'personal' %}
+    <div class="chips" role="radiogroup" aria-label="Split">
+      {% for value, label in modes.items() %}
+        <label class="chip-option">
+          <input type="radio" name="allocation_mode" value="{{ value }}"
+                 {{ 'checked' if current_mode == value }}>
+          <span>{{ label }}</span>
+        </label>
+      {% endfor %}
+    </div>
+    <p class="hint">Anything but "Just me" asks for the details next.</p>
+
+    {% if same_merchant > 1 %}
+      <label class="check">
+        <input type="checkbox" name="apply_to_merchant" value="1">
+        <span>Apply to all {{ same_merchant }} pending from {{ txn.display_name }}</span>
+      </label>
+    {% endif %}
+
+    <button type="submit" class="btn primary block">Save &amp; next</button>
+  </form>
+
+  <form method="post" action="/skip/{{ txn.id }}">
+    <input type="hidden" name="month" value="{{ month }}">
+    <button type="submit" class="btn ghost block">Skip</button>
+  </form>
+{% endblock %}

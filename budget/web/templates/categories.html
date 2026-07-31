@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% set active = 'categories' %}
+{% block title %}Categories - Budget{% endblock %}
+{% block heading %}Categories{% endblock %}
+
+{% block content %}
+  <form method="post" action="/categories" class="form inline">
+    <input type="text" name="name" placeholder="New category" required autocomplete="off">
+    <button type="submit" class="btn primary">Add</button>
+  </form>
+
+  <ul class="list">
+    {% for category in categories %}
+      <li class="row static">
+        <div class="row-main">
+          <span class="row-title">{{ category.name }}</span>
+          <span class="row-sub">
+            {%- if category.is_builtin %}built-in{% else %}custom{% endif %}
+            {%- if category.use_count %} &middot; used {{ category.use_count }}x{% endif %}
+          </span>
+        </div>
+        <div class="row-actions">
+          <form method="post" action="/categories/{{ category.id }}/archive">
+            <button type="submit" class="btn small ghost">Archive</button>
+          </form>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+  <p class="hint">Archiving hides a category from the picker. Past classifications keep it.</p>
+{% endblock %}

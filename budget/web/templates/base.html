@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- viewport-fit=cover + safe-area insets keep the tab bar clear of the
+       iPhone home indicator when installed to the home screen. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}Budget{% endblock %}</title>
+
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Budget">
+  <link rel="icon" href="/static/icon.svg">
+  <link rel="apple-touch-icon" href="/static/icon.svg">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="appbar">
+    <h1>{% block heading %}Budget{% endblock %}</h1>
+    {% block appbar_extra %}{% endblock %}
+  </header>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <nav class="tabbar">
+    <a href="/queue" class="{{ 'active' if active == 'queue' }}">
+      <span class="tab-icon">&#9679;</span>
+      <span>Queue</span>
+      {% if pending_count %}<em class="badge">{{ pending_count }}</em>{% endif %}
+    </a>
+    <a href="/history" class="{{ 'active' if active == 'history' }}">
+      <span class="tab-icon">&#8635;</span><span>History</span>
+    </a>
+    <a href="/categories" class="{{ 'active' if active == 'categories' }}">
+      <span class="tab-icon">&#9776;</span><span>Categories</span>
+    </a>
+  </nav>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

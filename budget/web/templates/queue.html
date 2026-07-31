@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% set active = 'queue' %}
+{% block title %}{{ view.label }} - Budget{% endblock %}
+{% block heading %}{{ view.label }}{% endblock %}
+
+{% block content %}
+  {% if view.months | length > 1 %}
+    <div class="months" role="tablist" aria-label="Month">
+      {% for month, label, count in view.months %}
+        <a href="/queue?month={{ month }}" role="tab"
+           class="month-chip {{ 'active' if month == view.month }}"
+           aria-selected="{{ 'true' if month == view.month else 'false' }}">
+          {{ label.split(' ')[0][:3] }}
+          {%- if count %} <em>{{ count }}</em>{% endif %}
+        </a>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <section class="summary">
+    <div>
+      <strong>{{ view.count }}</strong>
+      <span>to classify{% if view.is_current %} this month{% endif %}</span>
+    </div>
+    <div>
+      <strong>{{ view.total_minor | money }}</strong>
+      <span>unclassified</span>
+    </div>
+  </section>
+
+  {% if view.transactions %}
+    <a class="btn primary block" href="/classify/next?month={{ view.month }}">Start classifying</a>
+
+    <ul class="list">
+      {% for txn, suggestion in transactions %}
+        <li>
+          <a href="/classify/{{ txn.id }}?month={{ view.month }}" class="row">
+            <div class="row-main">
+              <span class="row-title">{{ txn.display_name }}</span>
+              <span class="row-sub">
+                {{ txn.occurred_at | when }}
+                {%- if txn.transaction_type %} &middot; {{ txn.transaction_type }}{% endif %}
+              </span>
+              {% if suggestion.is_useful %}
+                <span class="chip">
+                  {%- if suggestion.category_name %}{{ suggestion.category_name }}{% endif %}
+                  {%- if suggestion.confidence %} &middot; used {{ suggestion.confidence }}x{% endif %}
+                </span>
+              {% endif %}
+            </div>
+            <span class="row-amount">{{ txn.amount_minor | money }}</span>
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+  {% elif view.is_current %}
+    <p class="empty">Nothing to classify this month yet.</p>
+  {% else %}
+    <p class="empty">Nothing left in {{ view.label }}.</p>
+  {% endif %}
+
+  {% if view.is_current and view.backlog_count %}
+    <section class="backlog">
+      <p>
+        <strong>{{ view.backlog_count }}</strong> unclassified from earlier months
+        ({{ view.backlog_total_minor | money }}). Pick a month above to work through it.
+      </p>
+      <p class="hint">Nothing is deleted at month end - the queue simply starts fresh.</p>
+    </section>
+  {% endif %}
+
+  {% if not view.is_current and view.count %}
+    <form method="post" action="/queue/{{ view.month }}/skip-all"
+          onsubmit="return confirm('Write off all {{ view.count }} from {{ view.label }}? They stay in the database and can be restored.');">
+      <button type="submit" class="btn ghost block">Write off {{ view.label }}</button>
+    </form>
+  {% endif %}
+
+  {# Archiving closes a whole month. Write-off above is per transaction and
+     only touches unclassified ones; this hides the month outright. #}
+  {% if view.is_archived %}
+    <section class="backlog">
+      <p><strong>{{ view.label }} is archived.</strong> It is hidden from the
+        queue, the month chips and history.</p>
+      <p class="hint">Nothing was deleted - restoring brings it back exactly as it was.</p>
+      <form method="post" action="/queue/{{ view.month }}/unarchive">
+        <button type="submit" class="btn block">Restore {{ view.label }}</button>
+      </form>
+    </section>
+  {% elif not view.is_current %}
+    <form method="post" action="/queue/{{ view.month }}/archive"
+          onsubmit="return confirm('Archive {{ view.label }}? It disappears from the queue and history. Nothing is deleted and you can restore it any time.');">
+      <button type="submit" class="btn ghost block">Archive {{ view.label }}</button>
+    </form>
+  {% endif %}
+
+  {% if view.is_current and view.archived %}
+    <section class="backlog">
+      <p class="hint">Archived months</p>
+      {% for month, label in view.archived %}
+        <form method="post" action="/queue/{{ month }}/unarchive" class="archived-row">
+          <span>{{ label }}</span>
+          <button type="submit" class="btn small ghost">Restore</button>
+        </form>
+      {% endfor %}
+    </section>
+  {% endif %}
+{% endblock %}
